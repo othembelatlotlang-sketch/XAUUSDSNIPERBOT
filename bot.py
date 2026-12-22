@@ -1,5 +1,10 @@
 import os, time, json, urllib.request
-
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+def _serve():
+    port = int(os.environ.get("PORT", "10000"))
+    HTTPServer(("0.0.0.0", port), BaseHTTPRequestHandler).serve_forever()
+threading.Thread(target=_serve, daemon=True).start()
 TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or "").strip()
 API = "https://api.telegram.org/bot" + TOKEN
 
