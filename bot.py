@@ -18,11 +18,26 @@ def get_price():
     except:
         return None
 def get_closes():
-    try:
-        d = get_url("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100")
-        return [float(c[4]) for c in d]
-    except:
-        return []
+    urls = [
+        "https://query2.finance.yahoo.com/v8/finance/chart/GC=F?range=2d&interval=15m",
+        "https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100",
+        "https://api.binance.us/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100",
+    ]
+    for u in urls:
+        try:
+            d = get_url(u)
+            if "chart" in d:
+                c = d["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+                out = [x for x in c if x is not None]
+                if len(out) > 20:
+                    return out
+            else:
+                out = [float(x[4]) for x in d]
+                if len(out) > 20:
+                    return out
+        except:
+            continue
+    return []
 def rsi(closes):
     if len(closes) < 16:
         return 50.0
@@ -48,9 +63,11 @@ def ema(closes, p):
     return e
 def signal():
     price = get_price()
-    closes = get_closes()
-    if price is None or not closes:
+    if price is None:
         return "Price feed down, try again in 1 min."
+    closes = get_closes()
+    if not closes:
+        return "XAUUSD SIGNAL\nSignal: WAIT\nPrice: $" + str(round(price,2)) + "\nRSI: --\nTrend: UNKNOWN (candles blocked)\nEntry: $" + str(round(price,2)) + "\nSL: $" + str(round(price-8,2)) + "\nTP: $" + str(round(price+16,2)) + "\nNote: Price OK, candles blocked"
     r = rsi(closes)
     e50 = ema(closes, 50)
     e200 = ema(closes, 200)
