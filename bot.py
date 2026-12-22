@@ -56,5 +56,5 @@ def rsi(closes):
     l = 0.0
     for i in range(len(closes)-14, len(closes)):
         diff = closes[i] - closes[i-1]
-        if diff > 0:
-           
+                if diff > 0: g = g + diff
+                   else: l = l - diff
