@@ -20,14 +20,11 @@ def get_price():
     except:
         return None
 
+
+
 def get_closes():
     try:
-        d = get_url("https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d")
-        closes = d["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-        return [c for c in closes if c is not None]
-    except:
-        return []
-
+        d = get_url("https://query1.finance.yahoo.com/...
 def rsi(closes):
     if len(closes) < 16:
         return 50.0
