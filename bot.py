@@ -1,1 +1,87 @@
-exec("import os, time, threading, urllib.request, urllib.parse, json\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nTOKEN = os.environ.get(\"TELEGRAM_TOKEN\")\nCHAT_ID = os.environ.get(\"CHAT_ID\")\nBASE = f\"https://api.telegram.org/bot{TOKEN}\"\nclass H(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.end_headers()\n        self.wfile.write(b\"Bot is running\")\n    def log_message(self, *a):\n        pass\ndef web():\n    port = int(os.environ.get(\"PORT\", 10000))\n    HTTPServer((\"0.0.0.0\", port), H).serve_forever()\nthreading.Thread(target=web, daemon=True).start()\ndef get_data():\n    req = urllib.request.Request(\"https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=1d&interval=5m\", headers={\"User-Agent\": \"Mozilla/5.0\"})\n    with urllib.request.urlopen(req, timeout=10) as r:\n        d = json.loads(r.read())\n        res = d[\"chart\"][\"result\"][0]\n        closes = [c for c in res[\"indicators\"][\"quote\"][0][\"close\"] if c is not None]\n        return closes\ndef get_rsi(closes):\n    if len(closes) < 15:\n        return 50.0\n    gains = 0.0\n    losses = 0.0\n    for i in range(len(closes)-14, len(closes)):\n        diff = closes[i] - closes[i-1]\n        if diff > 0:\n            gains += diff\n        else:\n            losses += -diff\n    if losses == 0:\n        return 100.0\n    rs = (gains/14) / (losses/14)\n    return round(100 - (100/(1+rs)), 1)\ndef get_updates(offset):\n    try:\n        url = f\"{BASE}/getUpdates?offset={offset}&timeout=30\"\n        with urllib.request.urlopen(url, timeout=35) as r:\n            return json.loads(r.read())[\"result\"]\n    except Exception as e:\n        print(\"Polling error:\", e, flush=True)\n        return []\ndef send(chat_id, text):\n    try:\n        data = urllib.parse.urlencode({\"chat_id\": chat_id, \"text\": text}).encode()\n        req = urllib.request.Request(f\"{BASE}/sendMessage\", data=data)\n        with urllib.request.urlopen(req, timeout=15) as r:\n            return True\n    except Exception as e:\n        print(\"Send error:\", e, flush=True)\n        return False\ndef make_signal():\n    try:\n        closes = get_data()\n        price = round(closes[-1], 2)\n        price15 = closes[-4] if len(closes) >= 4 else closes[0]\n        rsi = get_rsi(closes)\n        if rsi < 30:\n            direction = \"BUY\"\n            reason = \"RSI oversold\"\n        elif rsi > 70:\n            direction = \"SELL\"\n            reason = \"RSI overbought\"\n        elif price > price15:\n            direction = \"BUY\"\n            reason = \"Trend UP last 15min\"\n        else:\n            direction = \"SELL\"\n            reason = \"Trend DOWN last 15min\"\n        tp = round(price + 12, 2) if direction == \"BUY\" else round(price - 12, 2)\n        sl = round(price - 8, 2) if direction == \"BUY\" else round(price + 8, 2)\n        return f\"XAUUSD {direction} LIVE: {price} Entry: {price} TP: {tp} SL: {sl} RSI: {rsi} Reason: {reason}\"\n    except Exception as e:\n        print(\"Signal fail\", e, flush=True)\n        return \"Price API failed - try again in 1 min\"\ndef auto_loop():\n    print(f\"Auto loop started, CHAT_ID {CHAT_ID}\", flush=True)\n    while True:\n        time.sleep(1800)\n        if CHAT_ID:\n            send(CHAT_ID, make_signal())\nprint(\"BOT started - XAUUSD ONLY + WEB\", flush=True)\nthreading.Thread(target=auto_loop, daemon=True).start()\noffset = 0\nwhile True:\n    updates = get_updates(offset)\n    for u in updates:\n        offset = u[\"update_id\"] + 1    
+import os, time, threading, json, urllib.request, urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+TOKEN = os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN")
+CHAT_ID = os.environ.get("CHAT_ID", "")
+BASE = f"https://api.telegram.org/bot{TOKEN}"
+
+def send_msg(chat_id, text):
+    try:
+        data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+        req = urllib.request.Request(f"{BASE}/sendMessage", data=data)
+        urllib.request.urlopen(req, timeout=10)
+        return True
+    except Exception as e:
+        print(f"Send error: {e}", flush=True)
+        return False
+
+def get_price():
+    try:
+        url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read())
+            closes = data["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+            closes = [c for c in closes if c is not None]
+            return closes[-1], closes
+    except Exception as e:
+        print(f"Price API failed: {e}", flush=True)
+        return None, []
+
+def calc_rsi(closes, period=14):
+    if len(closes) < period + 1:
+        return 50
+    gains, losses = [], []
+    for i in range(1, len(closes)):
+        diff = closes[i] - closes[i-1]
+        gains.append(max(diff, 0))
+        losses.append(max(-diff, 0))
+    avg_gain = sum(gains[-period:]) / period
+    avg_loss = sum(losses[-period:]) / period
+    if avg_loss == 0:
+        return 100
+    rs = avg_gain / avg_loss
+    return round(100 - (100 / (1 + rs)), 1)
+
+def poll_loop():
+    offset = 0
+    print("Bot started, polling...", flush=True)
+    while True:
+        try:
+            url = f"{BASE}/getUpdates?offset={offset}&timeout=30"
+            with urllib.request.urlopen(url, timeout=35) as r:
+                result = json.loads(r.read())["result"]
+            for u in result:
+                offset = u["update_id"] + 1
+                msg = u.get("message", {})
+                chat_id = msg.get("chat", {}).get("id")
+                text = msg.get("text", "")
+                if text == "/start":
+                    send_msg(chat_id, "XAUUSD SNIPER BOT is LIVE ✅\nSend /price for Gold price\nSend /status for check")
+                elif text == "/price":
+                    price, closes = get_price()
+                    if price:
+                        rsi = calc_rsi(closes)
+                        send_msg(chat_id, f"GOLD: ${price:.2f}\nRSI: {rsi}")
+                    else:
+                        send_msg(chat_id, "Price API failed, try again in 1 min")
+                elif text == "/status":
+                    send_msg(chat_id, "Bot is running ✅")
+        except Exception as e:
+            print(f"Polling error: {e}", flush=True)
+            time.sleep(5)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is live")
+    def log_message(self, *a):
+        pass
+
+def web_server():
+    port = int(os.environ.get("PORT", 10000))
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
+threading.Thread(target=web_server, daemon=True).start()
+poll_loop()
