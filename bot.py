@@ -12,6 +12,31 @@ def get_url(url):
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode())
 def get_price():
+    # Try 1: Binance PAXG
+    try:
+        d = get_url("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT")
+        return float(d["price"])
+    except:
+        pass
+    # Try 2: Binance US
+    try:
+        d = get_url("https://api.binance.us/api/v3/ticker/price?symbol=PAXGUSDT")
+        return float(d["price"])
+    except:
+        pass
+    # Try 3: Coinbase
+    try:
+        d = get_url("https://api.coinbase.com/v2/prices/PAXG-USD/spot")
+        return float(d["data"]["amount"])
+    except:
+        pass
+    # Try 4: Yahoo Gold Futures
+    try:
+        d = get_url("https://query2.finance.yahoo.com/v8/finance/chart/GC=F?range=1d&interval=1m")
+        return float(d["chart"]["result"][0]["meta"]["regularMarketPrice"])
+    except:
+        pass
+    # Try 5: goldprice.org
     try:
         d = get_url("https://data-asg.goldprice.org/db_XAU.json")
         return float(d["items"][0]["curr"])
@@ -20,18 +45,19 @@ def get_price():
 def get_closes():
     urls = [
         "https://query2.finance.yahoo.com/v8/finance/chart/GC=F?range=2d&interval=15m",
+        "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=2d&interval=15m",
         "https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100",
         "https://api.binance.us/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100",
     ]
     for u in urls:
         try:
             d = get_url(u)
-            if "chart" in d:
+            if isinstance(d, dict) and "chart" in d:
                 c = d["chart"]["result"][0]["indicators"]["quote"][0]["close"]
                 out = [x for x in c if x is not None]
                 if len(out) > 20:
                     return out
-            else:
+            elif isinstance(d, list):
                 out = [float(x[4]) for x in d]
                 if len(out) > 20:
                     return out
@@ -67,7 +93,7 @@ def signal():
         return "Price feed down, try again in 1 min."
     closes = get_closes()
     if not closes:
-        return "XAUUSD SIGNAL\nSignal: WAIT\nPrice: $" + str(round(price,2)) + "\nRSI: --\nTrend: UNKNOWN (candles blocked)\nEntry: $" + str(round(price,2)) + "\nSL: $" + str(round(price-8,2)) + "\nTP: $" + str(round(price+16,2)) + "\nNote: Price OK, candles blocked"
+        return "XAUUSD SIGNAL\nSignal: WAIT\nPrice: $" + str(round(price,2)) + "\nRSI: --\nTrend: UNKNOWN (candles blocked)\nEntry: $" + str(round(price,2)) + "\nSL: $" + str(round(price-8,2)) + "\nTP: $" + str(round(price+16,2))
     r = rsi(closes)
     e50 = ema(closes, 50)
     e200 = ema(closes, 200)
