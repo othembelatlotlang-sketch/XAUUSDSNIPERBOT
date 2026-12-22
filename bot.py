@@ -1,10 +1,8 @@
-import os, time, threading, json, urllib.request, urllib.parse
+
+    import os, time, threading, json, urllib.request, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
-
 TOKEN = os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN")
-CHAT_ID = os.environ.get("CHAT_ID", "")
 BASE = f"https://api.telegram.org/bot{TOKEN}"
-
 def send_msg(chat_id, text):
     try:
         data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
@@ -14,7 +12,6 @@ def send_msg(chat_id, text):
     except Exception as e:
         print(f"Send error: {e}", flush=True)
         return False
-
 def get_price():
     try:
         url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F"
@@ -27,22 +24,7 @@ def get_price():
     except Exception as e:
         print(f"Price API failed: {e}", flush=True)
         return None, []
-
-def calc_rsi(closes, period=14):
-    if len(closes) < period + 1:
-        return 50
-    gains, losses = [], []
-    for i in range(1, len(closes)):
-        diff = closes[i] - closes[i-1]
-        gains.append(max(diff, 0))
-        losses.append(max(-diff, 0))
-    avg_gain = sum(gains[-period:]) / period
-    avg_loss = sum(losses[-period:]) / period
-    if avg_loss == 0:
-        return 100
-        rs = avg_gain / avg_loss 
-      return round(100 - (100 / (1 + rs)), 1)
-
+calc_rsi = lambda closes, p=14: 50 if len(closes) < p+1 else (100 if sum(max(closes[i-1]-closes[i],0) for i in range(len(closes)-p, len(closes)))==0 else round(100-(100/(1+(sum(max(closes[i]-closes[i-1],0) for i in range(len(closes)-p, len(closes)))/p)/(sum(max(closes[i-1]-closes[i],0) for i in range(len(closes)-p, len(closes)))/p))),1))
 def poll_loop():
     offset = 0
     print("Bot started, polling...", flush=True)
@@ -83,7 +65,6 @@ def poll_loop():
         except Exception as e:
             print(f"Polling error: {e}", flush=True)
             time.sleep(5)
-
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -91,10 +72,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"Bot is live")
     def log_message(self, *a):
         pass
-
 def web_server():
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(("0.0.0.0", port), Handler).serve_forever()
-
 threading.Thread(target=web_server, daemon=True).start()
-poll_loop() 
+poll_loop()            
