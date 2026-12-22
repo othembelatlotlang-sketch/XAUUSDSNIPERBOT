@@ -12,8 +12,26 @@ def get_url(url):
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode())
 def get_price():
-    # Try 1: Binance PAXG
     try:
+        d = get_url("https://query2.finance.yahoo.com/v8/finance/chart/GC=F?range=1d&interval=1m")
+        return float(d["chart"]["result"][0]["meta"]["regularMarketPrice"])
+    except:
+        pass
+    try:
+        d = get_url("https://api.coinbase.com/v2/prices/PAXG-USD/spot")
+        return float(d["data"]["amount"])
+    except:
+        pass
+    try:
+        d = get_url("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT")
+        return float(d["price"])
+    except:
+        pass
+    try:
+        d = get_url("https://data-asg.goldprice.org/db_XAU.json")
+        return float(d["items"][0]["curr"])
+    except:
+        return None
         d = get_url("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT")
         return float(d["price"])
     except:
