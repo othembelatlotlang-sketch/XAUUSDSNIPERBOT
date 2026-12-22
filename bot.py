@@ -24,7 +24,12 @@ def get_price():
 
 def get_closes():
     try:
-        d = get_url("https://query1.finance.yahoo.com/...
+def get_closes():
+    try:
+        d = get_url("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100")
+        return [float(c[4]) for c in d]
+    except:
+        return []
 def rsi(closes):
     if len(closes) < 16:
         return 50.0
