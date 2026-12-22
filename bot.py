@@ -1,115 +1,106 @@
-# XAUUSD SNIPER BOT - CLEAN VERSION
-# Price from goldprice.org + Yahoo Finance (fast, close to MT5)
-# No hidden code, no base64
-import os, time, requests, math
+import os, time, json, urllib.request
 
-TOKEN = os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or ""
-API = f"https://api.telegram.org/bot{TOKEN}"
+TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or "").strip()
+API = "https://api.telegram.org/bot" + TOKEN
+
+def get_url(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode())
 
 def get_price():
-    # Fast live gold price
     try:
-        r = requests.get("https://data-asg.goldprice.org/db_XAU.json", timeout=5).json()
-        return float(r["items"][0]["curr"])
+        d = get_url("https://data-asg.goldprice.org/db_XAU.json")
+        return float(d["items"][0]["curr"])
     except:
         return None
 
-def get_candles():
-    # M15 candles from Yahoo Finance Gold Futures GC=F
+def get_closes():
     try:
-        url = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d"
-        headers = {"User-Agent": "Mozilla/5.0"}
-        d = requests.get(url, headers=headers, timeout=10).json()
+        d = get_url("https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d")
         closes = d["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-        closes = [c for c in closes if c is not None]
-        return closes
+        return [c for c in closes if c is not None]
     except:
         return []
 
-def rsi(closes, period=14):
-    if len(closes) < period + 2:
-        return 50
-    gains, losses = [], []
-    for i in range(len(closes)-period, len(closes)):
+def rsi(closes):
+    if len(closes) < 16:
+        return 50.0
+    gains = []
+    losses = []
+    for i in range(len(closes)-14, len(closes)):
         diff = closes[i] - closes[i-1]
         gains.append(max(diff, 0))
         losses.append(max(-diff, 0))
-    avg_gain = sum(gains)/period
-    avg_loss = sum(losses)/period
-    if avg_loss == 0:
-        return 100
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
+    ag = sum(gains)/14
+    al = sum(losses)/14
+    if al == 0:
+        return 100.0
+    rs = ag/al
+    return 100 - (100/(1+rs))
 
-def ema(closes, period):
-    if len(closes) < period:
+def ema(closes, p):
+    if len(closes) < p:
         return closes[-1]
-    k = 2 / (period + 1)
-    e = sum(closes[:period]) / period
-    for c in closes[period:]:
-        e = c * k + e * (1 - k)
+    k = 2/(p+1)
+    e = sum(closes[:p])/p
+    for c in closes[p:]:
+        e = c*k + e*(1-k)
     return e
 
-def make_signal():
+def signal():
     price = get_price()
-    closes = get_candles()
+    closes = get_closes()
     if price is None or not closes:
-        return "⚠️ Price feed down, try again in 1 min."
+        return "Price feed down, try again in 1 min."
     r = rsi(closes)
     e50 = ema(closes, 50)
     e200 = ema(closes, 200)
-    trend = "UP 🟢" if price > e50 and e50 > e200 else "DOWN 🔴" if price < e50 and e50 < e200 else "SIDEWAYS ⚪"
-    # Simple sniper logic - same as before
-    if trend == "UP 🟢" and 45 < r < 65:
-        sig, emoji = "BUY ✅", "🟢"
+    if price > e50 and e50 > e200:
+        trend = "UP"
+    elif price < e50 and e50 < e200:
+        trend = "DOWN"
+    else:
+        trend = "SIDEWAYS"
+    if trend == "UP" and 45 < r < 65:
+        s = "BUY"
         sl = price - 8
         tp = price + 16
-    elif trend == "DOWN 🔴" and 35 < r < 55:
-        sig, emoji = "SELL ✅", "🔴"
+    elif trend == "DOWN" and 35 < r < 55:
+        s = "SELL"
         sl = price + 8
         tp = price - 16
     else:
-        sig, emoji = "WAIT ⏳", "⏳"
+        s = "WAIT"
         sl = price - 8
         tp = price + 16
-    return (
-        f"📊 *XAUUSD SIGNAL*\n\n"
-        f"Signal: {sig}\n"
-        f"Price: ${price:.2f}\n"
-        f"RSI (14): {r:.1f}\n"
-        f"Trend: {trend}\n"
-        f"EMA50: ${e50:.2f}\n"
-        f"EMA200: ${e200:.2f}\n\n"
-        f"🎯 Entry: ${price:.2f}\n"
-        f"🛑 SL: ${sl:.2f}\n"
-        f"✅ TP: ${tp:.2f}\n\n"
-        f"⚠️ Always confirm on MT5 - price can differ $1-2 by broker."
-    )
+    return "XAUUSD SIGNAL\nSignal: " + s + "\nPrice: $" + str(round(price,2)) + "\nRSI: " + str(round(r,1)) + "\nTrend: " + trend + "\nEntry: $" + str(round(price,2)) + "\nSL: $" + str(round(sl,2)) + "\nTP: $" + str(round(tp,2))
 
 def send(chat_id, text):
-    requests.post(f"{API}/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"})
+    data = json.dumps({"chat_id": chat_id, "text": text}).encode()
+    req = urllib.request.Request(API + "/sendMessage", data=data, headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=10)
 
 def main():
-    print("Bot started - clean version")
+    print("Bot started")
     offset = 0
     while True:
         try:
-            r = requests.get(f"{API}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=35).json()
-            for u in r.get("result", []):
+            d = get_url(API + "/getUpdates?offset=" + str(offset) + "&timeout=30")
+            for u in d.get("result", []):
                 offset = u["update_id"] + 1
                 msg = u.get("message", {})
-                text = msg.get("text", "").strip()
-                chat_id = msg.get("chat", {}).get("id")
-                if not chat_id:
+                txt = msg.get("text", "").strip()
+                cid = msg.get("chat", {}).get("id")
+                if not cid:
                     continue
-                if text == "/start":
-                    send(chat_id, "👋 XAUUSD Sniper Bot ready.\nSend /signal for live signal.")
-                elif text == "/signal":
-                    send(chat_id, "⏳ Checking Gold...")
-                    send(chat_id, make_signal())
+                if txt == "/start":
+                    send(cid, "Bot ready. Send /signal")
+                elif txt == "/signal":
+                    send(cid, "Checking Gold...")
+                    send(cid, signal())
         except Exception as e:
             print("Error:", e)
             time.sleep(5)
 
-if __name__ == "__main__":
-    main()
+main()
