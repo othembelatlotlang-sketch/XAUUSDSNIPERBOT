@@ -40,4 +40,5 @@ def calc_rsi(closes, period=14):
     avg_loss = sum(losses[-period:]) / period
     if avg_loss == 0:
         return 100
-    rs = avg_gain / 
+        rs = avg_gain / avg_loss
+    
