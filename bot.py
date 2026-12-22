@@ -40,48 +40,4 @@ def calc_rsi(closes, period=14):
     avg_loss = sum(losses[-period:]) / period
     if avg_loss == 0:
         return 100
-    rs = avg_gain / avg_loss
-    return round(100 - (100 / (1 + rs)), 1)
-
-def poll_loop():
-    offset = 0
-    print("Bot started, polling...", flush=True)
-    while True:
-        try:
-            url = f"{BASE}/getUpdates?offset={offset}&timeout=30"
-            with urllib.request.urlopen(url, timeout=35) as r:
-                result = json.loads(r.read())["result"]
-            for u in result:
-                offset = u["update_id"] + 1
-                msg = u.get("message", {})
-                chat_id = msg.get("chat", {}).get("id")
-                text = msg.get("text", "")
-                if text == "/start":
-                    send_msg(chat_id, "XAUUSD SNIPER BOT is LIVE ✅\nSend /price for Gold price\nSend /status for check")
-                elif text == "/price":
-                    price, closes = get_price()
-                    if price:
-                        rsi = calc_rsi(closes)
-                        send_msg(chat_id, f"GOLD: ${price:.2f}\nRSI: {rsi}")
-                    else:
-                        send_msg(chat_id, "Price API failed, try again in 1 min")
-                elif text == "/status":
-                    send_msg(chat_id, "Bot is running ✅")
-        except Exception as e:
-            print(f"Polling error: {e}", flush=True)
-            time.sleep(5)
-
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"Bot is live")
-    def log_message(self, *a):
-        pass
-
-def web_server():
-    port = int(os.environ.get("PORT", 10000))
-    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
-
-threading.Thread(target=web_server, daemon=True).start()
-poll_loop()
+    rs = avg_gain / 
