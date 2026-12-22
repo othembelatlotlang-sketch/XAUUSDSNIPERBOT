@@ -7,23 +7,16 @@ def _serve():
 threading.Thread(target=_serve, daemon=True).start()
 TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or "").strip()
 API = "https://api.telegram.org/bot" + TOKEN
-
 def get_url(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode())
-
 def get_price():
     try:
         d = get_url("https://data-asg.goldprice.org/db_XAU.json")
         return float(d["items"][0]["curr"])
     except:
         return None
-
-
-
-def get_closes():
-    try:
 def get_closes():
     try:
         d = get_url("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=100")
@@ -45,7 +38,6 @@ def rsi(closes):
         return 100.0
     rs = ag/al
     return 100 - (100/(1+rs))
-
 def ema(closes, p):
     if len(closes) < p:
         return closes[-1]
@@ -54,7 +46,6 @@ def ema(closes, p):
     for c in closes[p:]:
         e = c*k + e*(1-k)
     return e
-
 def signal():
     price = get_price()
     closes = get_closes()
@@ -82,12 +73,10 @@ def signal():
         sl = price - 8
         tp = price + 16
     return "XAUUSD SIGNAL\nSignal: " + s + "\nPrice: $" + str(round(price,2)) + "\nRSI: " + str(round(r,1)) + "\nTrend: " + trend + "\nEntry: $" + str(round(price,2)) + "\nSL: $" + str(round(sl,2)) + "\nTP: $" + str(round(tp,2))
-
 def send(chat_id, text):
     data = json.dumps({"chat_id": chat_id, "text": text}).encode()
     req = urllib.request.Request(API + "/sendMessage", data=data, headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=10)
-
 def main():
     print("Bot started")
     offset = 0
@@ -109,5 +98,4 @@ def main():
         except Exception as e:
             print("Error:", e)
             time.sleep(5)
-
 main()
